@@ -17,5 +17,5 @@
     "forceConsistentCasingInFileNames": true,
     "noUncheckedIndexedAccess": false
   },
-  "include": ["src", "index.ts"]
+  "include": ["src", "index.ts", "scripts"]
 }

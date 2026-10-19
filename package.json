@@ -7,6 +7,8 @@
     "start": "bun run src/index.tsx",
     "tui": "bun run src/index.tsx",
     "simple": "bun run index.ts",
+    "build": "bun run scripts/build.ts",
+    "build:all": "bun run scripts/build.ts --all",
     "typecheck": "tsc --noEmit",
     "test": "bun test"
   },

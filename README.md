@@ -129,6 +129,36 @@ raw user-agent label as soon as the handshake is seen.
 - The `tools` filter shows tool calls plus hard failures; press `f` for all
   JSON-RPC traffic or `system` for lifecycle logs.
 
+## Building a native executable
+
+`bun run build` compiles the TUI into a single standalone binary with Bun's
+runtime embedded — the target needs no Bun, no Node and no `bun install`:
+
+```bash
+bun run build            # this platform -> dist/supergateway-connector
+bun run build:all        # cross-compile every supported platform
+./dist/supergateway-connector
+```
+
+`build:all` (or `bun run scripts/build.ts <target> ...`) drops one file per
+target into `dist/`:
+
+| Target | File |
+| --- | --- |
+| `bun-darwin-arm64` | `supergateway-connector-darwin-arm64` |
+| `bun-darwin-x64` | `supergateway-connector-darwin-x64` |
+| `bun-linux-x64` | `supergateway-connector-linux-x64` |
+| `bun-linux-arm64` | `supergateway-connector-linux-arm64` |
+| `bun-windows-x64` | `supergateway-connector-windows-x64.exe` |
+
+Two things to know:
+
+- The binary still shells out to **`supergateway`** and **`cloudflared`**, so
+  both must be on `PATH` at run time. Only the TUI itself is self-contained.
+- Config discovery is unchanged — it still reads
+  `supergateway.config.json` / `config.json` from the **current working
+  directory**, not from next to the executable.
+
 ## Testing
 
 ```bash
