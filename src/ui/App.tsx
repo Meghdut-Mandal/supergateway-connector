@@ -3,8 +3,9 @@
  * footer. Rows are built once per render and the parallel `layout` map is
  * reused for mouse hit-testing, so a click always lands on the right call.
  */
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Box, Text, useApp, useWindowSize } from "ink";
+import { copyToClipboard } from "../clipboard";
 import type { Store } from "../store";
 import type { ClientRef, UiEvent } from "../types";
 import { Header } from "./Header";
@@ -12,13 +13,7 @@ import { buildRows } from "./rows";
 import { clip } from "./format";
 import { colors, glyph } from "./theme";
 import { useTerminalInput } from "./useTerminalInput";
-
-const HEADER_H = 4;
-const LIST_BORDER = 2;
-const FOOTER_H = 1;
-const CHROME = HEADER_H + LIST_BORDER + FOOTER_H;
-/** Terminal row (1-based) of the first list content line. */
-const LIST_FIRST_ROW = HEADER_H + 2;
+import { CHROME, FOOTER_H, LIST_BORDER, LIST_FIRST_ROW, hitTestUrl } from "./layout";
 
 type Filter = "tools" | "all" | "system";
 const FILTER_ORDER: Filter[] = ["tools", "all", "system"];
@@ -57,9 +52,15 @@ export function App({ store, configName, mcpPath, initialFilter, onQuit, columns
   const [selectedId, setSelectedId] = useState<string | undefined>();
   const [scrollTop, setScrollTop] = useState(0);
   const [follow, setFollow] = useState(true);
+  const [toast, setToast] = useState<{ message: string; ok: boolean } | undefined>();
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const viewportHeight = Math.max(1, rows - CHROME);
   const contentWidth = Math.max(20, columns - 4);
+
+  // The public URL a client would use: tunnel origin + configured MCP path.
+  const tunnelUrl = snapshot.statuses.tunnel.url;
+  const publicUrl = tunnelUrl ? `${tunnelUrl.replace(/\/$/, "")}${mcpPath}` : undefined;
 
   const events = useMemo(() => filterEvents(snapshot.events, filter), [snapshot.events, filter]);
   const clients = useMemo(() => {
@@ -74,7 +75,6 @@ export function App({ store, configName, mcpPath, initialFilter, onQuit, columns
   );
 
   const scrollMax = Math.max(0, totalRows - viewportHeight);
-  const atBottom = scrollTop + viewportHeight >= totalRows;
 
   // Keep the window pinned to the bottom while following, and clamped when not.
   useEffect(() => {
@@ -83,6 +83,26 @@ export function App({ store, configName, mcpPath, initialFilter, onQuit, columns
       return Math.min(previous, Math.max(0, totalRows - viewportHeight));
     });
   }, [totalRows, viewportHeight, follow]);
+
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+  }, []);
+
+  const showToast = useCallback((message: string, ok = true) => {
+    setToast({ message, ok });
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(undefined), 2200);
+  }, []);
+
+  const copyUrl = useCallback(() => {
+    if (!publicUrl) {
+      showToast("No URL yet — waiting for the tunnel", false);
+      return;
+    }
+    void copyToClipboard(publicUrl).then((ok) => {
+      showToast(ok ? "URL copied to clipboard" : "No clipboard tool found (pbcopy / wl-copy / xclip)", ok);
+    });
+  }, [publicUrl, showToast]);
 
   const quit = useCallback(() => {
     exit();
@@ -179,6 +199,7 @@ export function App({ store, configName, mcpPath, initialFilter, onQuit, columns
           if (key.char === "q") quit();
           else if (key.char === "f") cycleFilter();
           else if (key.char === "c") store.clear();
+          else if (key.char === "y") copyUrl();
           else if (key.char === "e" && selectedId) toggle(selectedId);
           else if (key.char === "g") {
             setScrollTop(0);
@@ -190,7 +211,12 @@ export function App({ store, configName, mcpPath, initialFilter, onQuit, columns
           break;
       }
     },
-    onClick: (_x, y) => {
+    onClick: (x, y) => {
+      // Clicking the URL line copies the public URL.
+      if (hitTestUrl(x, y)) {
+        copyUrl();
+        return;
+      }
       const rowInList = y - LIST_FIRST_ROW;
       if (rowInList < 0 || rowInList >= viewportHeight) return;
       const eventIndex = layout[scrollTop + rowInList];
@@ -233,12 +259,18 @@ export function App({ store, configName, mcpPath, initialFilter, onQuit, columns
       </Box>
 
       <Box height={FOOTER_H} paddingX={1} overflow="hidden">
-        <Text color={colors.dim}>
-          {clip(
-            `↑/↓ move · ⏎ expand · click row to expand · wheel scroll · f filter[${filter}] · e expand · c clear · q quit`,
-            Math.max(20, columns - 30),
-          )}
-        </Text>
+        {toast ? (
+          <Text color={toast.ok ? colors.good : colors.warn} bold>
+            {clip(`${toast.ok ? glyph.ok : glyph.warn} ${toast.message}`, Math.max(20, columns - 30))}
+          </Text>
+        ) : (
+          <Text color={colors.dim}>
+            {clip(
+              `↑/↓ move · ⏎ expand · click row · wheel · click URL to copy (y) · f filter[${filter}] · q quit`,
+              Math.max(20, columns - 30),
+            )}
+          </Text>
+        )}
         <Box flexGrow={1} />
         {below > 0 ? (
           <Text color={colors.warn}>

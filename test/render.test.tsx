@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import { renderToString } from "ink";
 import stringWidth from "string-width";
+import stripAnsi from "strip-ansi";
 import { Store } from "../src/store";
 import { App } from "../src/ui/App";
+import { URL_START_COL } from "../src/ui/layout";
 
 function sampleStore(): Store {
   const store = new Store();
@@ -58,6 +60,15 @@ test("the first list row sits on terminal line 6 (click math)", () => {
   // 5: list top border, 6: first tool-call row.
   expect(lines[4]).toContain("╭");
   expect(lines[5]).toContain("read_file");
+});
+
+test("the URL is rendered at the column the click hit-test expects", () => {
+  const output = renderToString(
+    <App store={sampleStore()} configName="config.json" mcpPath="/mcp" initialFilter="tools" onQuit={() => {}} columns={120} rows={30} />,
+    { columns: 120 },
+  );
+  const urlLine = stripAnsi(output.split("\n")[1]!);
+  expect(urlLine.slice(URL_START_COL - 1).startsWith("https://")).toBe(true);
 });
 
 test("no rendered line exceeds the terminal width", () => {

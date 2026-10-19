@@ -5,7 +5,8 @@ An [Ink](https://github.com/vadimdemedes/ink) terminal UI that wraps the
 
 It keeps the public MCP URL pinned at the top, streams every tool call at the
 bottom, and shows the status of the MCP server (and every component in the
-chain). Click a tool call to expand its full JSON-RPC detail.
+chain). Click a tool call to expand its full JSON-RPC detail; click the URL to
+copy it to your clipboard.
 
 ```
 cloudflared (public https URL)  →  observability proxy  →  supergateway  →  MCP server
@@ -38,11 +39,13 @@ The URL is printed in the header as soon as `cloudflared` announces it.
 | Input | Action |
 | --- | --- |
 | Click a row | Expand / collapse that call |
+| Click the URL | Copy the public MCP URL to the clipboard |
 | Mouse wheel | Scroll the list |
 | `↑` / `↓` | Move the selection |
 | `⏎` / `space` | Expand / collapse the selected call |
 | `PgUp` / `PgDn` | Scroll a page |
 | `g` / `G` | Jump to top / bottom |
+| `y` | Copy the public MCP URL |
 | `f` | Cycle filter: `tools` → `all` → `system` |
 | `e` | Expand the selected call |
 | `Esc` | Collapse everything |
@@ -103,10 +106,14 @@ See [`config.example.json`](./config.example.json) for every field.
   forwards requests byte-for-byte and `tee()`s responses so it can correlate
   `tools/call` → result (status, duration, output) while streaming.
 - **`src/store.ts`** is a tiny observable store read via `useSyncExternalStore`.
+- **`src/clipboard.ts`** copies the URL with the platform tool (`pbcopy`,
+  `clip`, `wl-copy`, `xclip` or `xsel`) — no native dependency.
 - **`src/ui/`** renders the header, the scrollable list and the expandable
   detail. Rows are built once per render as single, width-clipped lines plus a
   parallel `layout` map — the same map is reused for mouse hit-testing, so a
-  click always lands on the right call.
+  click always lands on the right call. `src/ui/layout.ts` holds the fixed
+  screen geometry that the renderer and the hit-tester share (including the
+  URL column used for click-to-copy).
 
 ### Client attribution
 
