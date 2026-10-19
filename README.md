@@ -1,0 +1,135 @@
+# Supergateway Connector — Tunnel TUI
+
+An [Ink](https://github.com/vadimdemedes/ink) terminal UI that wraps the
+[`index.ts`](./index.ts) tunnel script with live observability.
+
+It keeps the public MCP URL pinned at the top, streams every tool call at the
+bottom, and shows the status of the MCP server (and every component in the
+chain). Click a tool call to expand its full JSON-RPC detail.
+
+```
+cloudflared (public https URL)  →  observability proxy  →  supergateway  →  MCP server
+        quick tunnel                 (this TUI, in-process)     (from cwd config)   (your server)
+```
+
+The proxy is the trick that makes client attribution exact: it sees the raw
+HTTP request a client sent (its `initialize` `clientInfo`, its user-agent, its
+session id) and can pair each `tools/call` with the response it produced,
+without modifying a single byte on the way through.
+
+## Quick start
+
+```bash
+bun install
+bun start          # the TUI (reads ./supergateway.config.json or ./config.json)
+bun run simple     # the original, non-interactive index.ts
+```
+
+Then, from a client:
+
+```
+https://<your-tunnel>.trycloudflare.com/mcp
+```
+
+The URL is printed in the header as soon as `cloudflared` announces it.
+
+## Keys and mouse
+
+| Input | Action |
+| --- | --- |
+| Click a row | Expand / collapse that call |
+| Mouse wheel | Scroll the list |
+| `↑` / `↓` | Move the selection |
+| `⏎` / `space` | Expand / collapse the selected call |
+| `PgUp` / `PgDn` | Scroll a page |
+| `g` / `G` | Jump to top / bottom |
+| `f` | Cycle filter: `tools` → `all` → `system` |
+| `e` | Expand the selected call |
+| `Esc` | Collapse everything |
+| `c` | Clear the list |
+| `q` / `Ctrl-C` | Quit (stops the tunnel, gateway and proxy) |
+
+The list auto-follows new calls; scrolling up pauses it and the footer shows
+how many new events are waiting below.
+
+## Configuration
+
+The config is read from the current working directory, in this order:
+
+1. `--config <path>`
+2. `$SUPERGATEWAY_CONNECTOR_CONFIG`
+3. `supergateway.config.json`
+4. `config.json`
+
+A file may be the app config (below), **or** a native Supergateway /
+Claude-Desktop file (one with a top-level `mcpServers`). In the latter case the
+file is handed straight to `supergateway --config <file>`.
+
+`${VAR}` and `${VAR:-default}` are expanded from the environment.
+
+```jsonc
+{
+  "gateway": {
+    "inputTransport": "streamableHttp",        // streamableHttp | sse | stdio
+    "inputUrl": "http://127.0.0.1:64542/stream",
+    "outputTransport": "streamableHttp",       // streamableHttp | sse | ws
+    "streamableHttpPath": "/mcp",
+    "port": 8000,
+    "host": "127.0.0.1",
+    "stateful": false,
+    "logLevel": "info",
+    "logFormat": "json",
+    "apiKey": "",
+    "healthEndpoint": "/healthz",
+    "healthCheck": "server",
+    "env": { "IJ_MCP_SERVER_PROJECT_PATH": "/path/to/project" },
+    "extraArgs": []
+  },
+  "proxy": { "host": "127.0.0.1", "port": 8001 },   // tunnel points here
+  "tunnel": { "provider": "cloudflared", "url": null },
+  "ui": { "filter": "tools", "maxEvents": 5000 }
+}
+```
+
+See [`config.example.json`](./config.example.json) for every field.
+
+## How it works
+
+- **`src/config.ts`** loads and normalises the cwd config.
+- **`src/processes.ts`** spawns `supergateway` (args derived from the config)
+  and `cloudflared`, scraping the `*.trycloudflare.com` URL from its output,
+  with restart-on-crash and a periodic MCP health ping.
+- **`src/mcp-proxy.ts`** is the in-process Bun server the tunnel targets. It
+  forwards requests byte-for-byte and `tee()`s responses so it can correlate
+  `tools/call` → result (status, duration, output) while streaming.
+- **`src/store.ts`** is a tiny observable store read via `useSyncExternalStore`.
+- **`src/ui/`** renders the header, the scrollable list and the expandable
+  detail. Rows are built once per render as single, width-clipped lines plus a
+  parallel `layout` map — the same map is reused for mouse hit-testing, so a
+  click always lands on the right call.
+
+### Client attribution
+
+A call is attributed by, in order of preference, the `mcp-session-id` header,
+then the user-agent + remote address. The human-readable name comes from the
+`initialize` request's `clientInfo.name` (e.g. `claude-ai`) and upgrades the
+raw user-agent label as soon as the handshake is seen.
+
+### Notes
+
+- Supergateway's stateless mode logs `Child exited` at error level for every
+  request; the UI treats that as normal and hides it.
+- The `tools` filter shows tool calls plus hard failures; press `f` for all
+  JSON-RPC traffic or `system` for lifecycle logs.
+
+## Testing
+
+```bash
+bun test        # proxy capture, config loading, and TUI render invariants
+bun run typecheck
+```
+
+The tests include an end-to-end proxy test (a fake upstream answers `initialize`
+and `tools/call` over SSE) and render tests that assert, among other things,
+that no rendered line ever exceeds the terminal width and that the first list
+row sits on the terminal line the click math assumes.

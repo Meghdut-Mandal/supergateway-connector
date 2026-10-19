@@ -1,0 +1,25 @@
+{
+  "name": "supergateway-connector",
+  "version": "1.0.0",
+  "description": "Cloudflare tunnel + supergateway with an Ink terminal UI for observing MCP tool calls",
+  "main": "src/index.tsx",
+  "scripts": {
+    "start": "bun run src/index.tsx",
+    "tui": "bun run src/index.tsx",
+    "simple": "bun run index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.3",
+    "@types/node": "^26.6.5",
+    "@types/react": "^19.3.0",
+    "bun-types": "^1.4.3",
+    "typescript": "^7.0.2"
+  },
+  "private": true,
+  "dependencies": {
+    "ink": "^8.0.0",
+    "react": "^19.3.1"
+  }
+}

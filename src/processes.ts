@@ -1,0 +1,308 @@
+/**
+ * Process management for the two child processes and the health monitor.
+ *
+ *   - GatewayProcess  : `supergateway`, built from the cwd config
+ *   - TunnelProcess    : `cloudflared`, whose public URL we scrape from stderr
+ *   - HealthMonitor    : pings the MCP endpoint through the gateway
+ */
+import { spawn, type Subprocess } from "bun";
+import type { AppConfig } from "./config";
+import type { Store } from "./store";
+
+const TRYCLOUDFLARE = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/i;
+
+/** Resolve a bare command to a `bunx` invocation, like the original script. */
+function launcher(command: string): string[] {
+  return command.includes("/") ? [command] : ["bunx", "-y", command];
+}
+
+async function streamLines(stream: ReadableStream<Uint8Array> | null, onLine: (line: string) => void) {
+  if (!stream) return;
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let index: number;
+      while ((index = buffer.indexOf("\n")) !== -1) {
+        const line = buffer.slice(0, index).replace(/\r$/, "");
+        buffer = buffer.slice(index + 1);
+        if (line.length) onLine(line);
+      }
+    }
+    if (buffer.length) onLine(buffer.replace(/\r$/, ""));
+  } catch {
+    // Stream closed under us during shutdown.
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Gateway
+// ---------------------------------------------------------------------------
+
+export class GatewayProcess {
+  private proc?: Subprocess;
+  private restarts = 0;
+  private stopping = false;
+  private startedAt = 0;
+  private readonly maxRestarts = 3;
+
+  constructor(
+    private readonly config: AppConfig,
+    private readonly store: Store,
+  ) {}
+
+  get url(): string {
+    const { host, port } = this.config.gateway;
+    return `http://${host}:${port}`;
+  }
+
+  buildArgs(): string[] {
+    const g = this.config.gateway;
+    const args: string[] = [];
+
+    if (g.configFile) {
+      args.push("--config", g.configFile);
+    } else {
+      if (g.inputTransport === "streamableHttp" && g.inputUrl) args.push("--streamableHttp", g.inputUrl);
+      else if (g.inputTransport === "sse" && g.inputUrl) args.push("--sse", g.inputUrl);
+      else if (g.inputTransport === "stdio" && g.stdio) args.push("--stdio", g.stdio);
+
+      args.push("--outputTransport", g.outputTransport);
+      if (g.outputTransport === "streamableHttp") {
+        args.push("--streamableHttpPath", g.streamableHttpPath);
+        if (g.stateful) args.push("--stateful");
+      } else if (g.outputTransport === "sse") {
+        args.push("--ssePath", g.ssePath, "--messagePath", g.messagePath);
+      } else if (g.outputTransport === "ws") {
+        args.push("--messagePath", g.messagePath);
+      }
+      args.push("--port", String(g.port), "--host", g.host);
+    }
+
+    if (g.apiKey) args.push("--apiKey", g.apiKey);
+    if (g.logLevel) args.push("--logLevel", g.logLevel);
+    if (g.logFormat) args.push("--logFormat", g.logFormat);
+    if (g.healthEndpoint) args.push("--healthEndpoint", g.healthEndpoint, "--healthCheck", g.healthCheck ?? "server");
+    args.push(...g.extraArgs);
+    return args;
+  }
+
+  start() {
+    this.stopping = false;
+    this.store.setStatus("gateway", { state: "starting", port: this.config.gateway.port });
+    const g = this.config.gateway;
+    const args = this.buildArgs();
+    this.startedAt = Date.now();
+    this.store.addSystem("info", "gateway", `Starting gateway: ${g.command} ${args.join(" ")}`);
+
+    this.proc = spawn([...launcher(g.command), ...args], {
+      env: { ...process.env, ...g.env },
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+
+    this.store.setStatus("gateway", { pid: this.proc.pid, state: "starting" });
+    streamLines(this.proc.stdout as ReadableStream<Uint8Array>, (line) => this.onLine(line));
+    streamLines(this.proc.stderr as ReadableStream<Uint8Array>, (line) => this.onLine(line));
+
+    void this.proc.exited.then((code) => this.onExit(code));
+  }
+
+  private onLine(line: string) {
+    const lower = line.toLowerCase();
+    if (lower.includes("streamablehttp endpoint") || lower.includes("sse endpoint")) {
+      const endpoint = line.replace(/^\[supergateway\]\s*/, "");
+      this.store.setStatus("gateway", { state: "up", detail: endpoint });
+      this.store.addSystem("success", "gateway", endpoint);
+      return;
+    }
+    if (lower.includes("listening on port")) {
+      this.store.setStatus("gateway", { state: "up" });
+      return;
+    }
+    if (lower.includes("eaddr") || lower.includes("address already in use")) {
+      this.store.addSystem("error", "gateway", `Port ${this.config.gateway.port} is already in use`, line);
+      return;
+    }
+    // In stateless mode Supergateway starts and stops a child per request and
+    // logs "Child exited" at error level; that is normal, not a failure.
+    if (lower.includes("child exited") || lower.includes("child stderr") || lower.includes("child non-json")) {
+      return;
+    }
+    // Only surface genuinely fatal lines; otherwise Supergateway's verbose
+    // error-level chatter would flood the tool view.
+    if (/shutting down|refused|fatal|unhandled|failed to (start|bind|listen)/.test(lower)) {
+      this.store.addSystem("error", "gateway", line.replace(/^\[supergateway\]\s*/, ""));
+    }
+  }
+
+  private onExit(code: number | null) {
+    const uptime = Date.now() - this.startedAt;
+    this.store.setStatus("gateway", { state: code === 0 || this.stopping ? "stopped" : "error", pid: undefined });
+    if (this.stopping) {
+      this.store.addSystem("info", "gateway", "Gateway stopped");
+      return;
+    }
+    this.store.addSystem("error", "gateway", `Gateway exited (code ${code}) after ${(uptime / 1000).toFixed(1)}s`);
+    // A gateway that dies immediately after start is usually a bad config.
+    if (this.restarts < this.maxRestarts && uptime > 1000) {
+      this.restarts += 1;
+      this.store.setStatus("gateway", { restarts: this.restarts });
+      this.store.addSystem("warn", "gateway", `Restarting gateway (attempt ${this.restarts}/${this.maxRestarts})`);
+      setTimeout(() => !this.stopping && this.start(), 2000);
+    }
+  }
+
+  async stop() {
+    this.stopping = true;
+    this.proc?.kill();
+    await this.proc?.exited.catch(() => {});
+    this.proc = undefined;
+  }
+
+  get alive(): boolean {
+    return !!this.proc && !this.proc.killed;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tunnel
+// ---------------------------------------------------------------------------
+
+export class TunnelProcess {
+  private proc?: Subprocess;
+  private stopping = false;
+  private restarting = false;
+  private staticUrl?: string;
+
+  constructor(
+    private readonly config: AppConfig,
+    private readonly store: Store,
+  ) {
+    this.staticUrl = config.tunnel.url;
+  }
+
+  start() {
+    this.stopping = false;
+    const t = this.config.tunnel;
+
+    if (this.staticUrl) {
+      this.store.setStatus("tunnel", { state: "up", url: this.staticUrl });
+      this.store.addSystem("success", "tunnel", `Using fixed public URL: ${this.staticUrl}`);
+      return;
+    }
+
+    const target = `http://${t.targetHost ?? "localhost"}:${t.targetPort ?? this.config.proxy.port}`;
+    this.store.setStatus("tunnel", { state: "starting" });
+    this.store.addSystem("info", "tunnel", `Opening Cloudflare quick tunnel to ${target}`);
+
+    this.proc = spawn([...launcher(t.command), "tunnel", "--url", target, "--no-autoupdate", ...t.extraArgs], {
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+
+    this.store.setStatus("tunnel", { pid: this.proc.pid, state: "starting" });
+    const handle = (line: string) => this.onLine(line);
+    streamLines(this.proc.stdout as ReadableStream<Uint8Array>, handle);
+    streamLines(this.proc.stderr as ReadableStream<Uint8Array>, handle);
+    void this.proc.exited.then((code) => this.onExit(code));
+  }
+
+  private onLine(line: string) {
+    const match = line.match(TRYCLOUDFLARE);
+    if (match) {
+      const url = match[0];
+      if (this.store.getSnapshot().statuses.tunnel.url !== url) {
+        this.store.setStatus("tunnel", { state: "up", url, detail: undefined });
+        this.store.addSystem("success", "tunnel", `Public URL ready: ${url}`);
+      }
+      return;
+    }
+    if (/error|failed|unable/i.test(line)) {
+      this.store.setStatus("tunnel", { detail: line.trim() });
+      this.store.addSystem("warn", "tunnel", line.trim());
+    }
+  }
+
+  private onExit(code: number | null) {
+    this.store.setStatus("tunnel", { state: code === 0 || this.stopping ? "stopped" : "error", pid: undefined });
+    if (this.stopping) return;
+    this.store.addSystem("error", "tunnel", `Tunnel exited (code ${code})`);
+    if (!this.restarting) {
+      this.restarting = true;
+      setTimeout(() => {
+        this.restarting = false;
+        if (!this.stopping) this.start();
+      }, 3000);
+    }
+  }
+
+  async stop() {
+    this.stopping = true;
+    this.proc?.kill();
+    await this.proc?.exited.catch(() => {});
+    this.proc = undefined;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Health
+// ---------------------------------------------------------------------------
+
+export class HealthMonitor {
+  private timer?: ReturnType<typeof setInterval>;
+
+  constructor(
+    private readonly config: AppConfig,
+    private readonly gateway: GatewayProcess,
+    private readonly store: Store,
+  ) {}
+
+  start() {
+    void this.check();
+    this.timer = setInterval(() => void this.check(), 4000);
+  }
+
+  stop() {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  private async check() {
+    if (!this.gateway.alive) {
+      this.store.setStatus("mcp", { state: this.gateway.alive ? "up" : "down", detail: "gateway not running" });
+      return;
+    }
+    const started = Date.now();
+    try {
+      const url = `${this.gateway.url}${this.config.gateway.streamableHttpPath}`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "mcp-protocol-version": "2025-06-18",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: "health", method: "ping" }),
+        signal: AbortSignal.timeout(3500),
+      });
+      const latency = Date.now() - started;
+      if (!res.ok) {
+        this.store.setStatus("mcp", { state: "down", latencyMs: latency, detail: `HTTP ${res.status}` });
+        await res.body?.cancel();
+        return;
+      }
+      // Drain so the stream is released.
+      await res.text().catch(() => "");
+      this.store.setStatus("mcp", { state: "up", latencyMs: latency, lastCheck: Date.now(), detail: undefined });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.store.setStatus("mcp", { state: "down", detail: message });
+    }
+  }
+}

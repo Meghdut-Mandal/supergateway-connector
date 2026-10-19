@@ -1,0 +1,28 @@
+{
+  "gateway": {
+    "inputTransport": "streamableHttp",
+    "inputUrl": "http://127.0.0.1:64542/stream",
+    "outputTransport": "streamableHttp",
+    "streamableHttpPath": "/mcp",
+    "port": 8000,
+    "host": "127.0.0.1",
+    "logLevel": "info",
+    "logFormat": "json",
+    "healthEndpoint": "/healthz",
+    "healthCheck": "server",
+    "env": {
+      "IJ_MCP_SERVER_PROJECT_PATH": "${IJ_MCP_SERVER_PROJECT_PATH:-/Users/mandalm/projects/arcanum}"
+    }
+  },
+  "proxy": {
+    "host": "127.0.0.1",
+    "port": 8001
+  },
+  "tunnel": {
+    "provider": "cloudflared"
+  },
+  "ui": {
+    "filter": "tools",
+    "maxEvents": 5000
+  }
+}

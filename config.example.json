@@ -1,0 +1,48 @@
+{
+  "//": "Full reference for the Supergateway Connector TUI config.",
+  "//config": "Loaded from ./supergateway.config.json or ./config.json (or --config <path>).",
+
+  "gateway": {
+    "command": "supergateway",
+    "inputTransport": "streamableHttp",
+    "inputUrl": "http://127.0.0.1:64542/stream",
+    "stdio": "uvx mcp-server-git",
+    "outputTransport": "streamableHttp",
+    "streamableHttpPath": "/mcp",
+    "ssePath": "/sse",
+    "messagePath": "/message",
+    "port": 8000,
+    "host": "127.0.0.1",
+    "stateful": false,
+    "logLevel": "info",
+    "logFormat": "json",
+    "apiKey": "",
+    "healthEndpoint": "/healthz",
+    "healthCheck": "server",
+    "env": {
+      "IJ_MCP_SERVER_PROJECT_PATH": "${IJ_MCP_SERVER_PROJECT_PATH:-/Users/you/project}"
+    },
+    "extraArgs": [],
+    "configFile": null
+  },
+
+  "proxy": {
+    "host": "127.0.0.1",
+    "port": 8001
+  },
+
+  "tunnel": {
+    "provider": "cloudflared",
+    "command": "cloudflared",
+    "targetHost": "localhost",
+    "targetPort": 8001,
+    "url": null,
+    "extraArgs": []
+  },
+
+  "ui": {
+    "filter": "tools",
+    "refreshMs": 120,
+    "maxEvents": 5000
+  }
+}
