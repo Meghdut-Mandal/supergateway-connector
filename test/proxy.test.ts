@@ -14,6 +14,16 @@ function makeUpstream() {
   return Bun.serve({
     port: 0,
     async fetch(req) {
+      // The persistent client connection: a long-lived SSE stream (GET).
+      if (req.method === "GET") {
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(": ready\n\n"));
+            setTimeout(() => controller.close(), 30);
+          },
+        });
+        return new Response(stream, { headers: { "content-type": "text/event-stream" } });
+      }
       const body: any = await req.json();
       const messages = Array.isArray(body) ? body : [body];
       const responses = messages.map((m: any) => {
@@ -138,4 +148,44 @@ test("records JSON-RPC level errors", async () => {
   const event = store.getSnapshot().events.find((e) => e.kind === "request")!;
   expect(event.kind).toBe("request");
   if (event.kind === "request") expect(event.error).toContain("method not found");
+});
+
+test("logs client connect, initialize and disconnect lifecycle", async () => {
+  const { store, base } = await setup();
+  const post = (payload: unknown, userAgent: string) =>
+    fetch(base, {
+      method: "POST",
+      headers: { "content-type": "application/json", "user-agent": userAgent },
+      body: JSON.stringify(payload),
+    });
+
+  // A brand-new client key is announced as it connects, then its handshake.
+  const init = await post(
+    {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "lifecycle", version: "2.0" } },
+    },
+    "lifecycle-client/2.0",
+  );
+  await init.text();
+
+  await waitFor(() =>
+    store.getSnapshot().events.some((e) => e.kind === "system" && e.message.includes("Client connecting")),
+  );
+  await waitFor(() =>
+    store
+      .getSnapshot()
+      .events.some((e) => e.kind === "system" && e.message.includes("Client initialized") && e.message.includes("lifecycle 2.0")),
+  );
+
+  // A persistent (GET SSE) stream is announced when it opens and when it closes.
+  const stream = await fetch(base, { method: "GET", headers: { "user-agent": "lifecycle-client/2.0" } });
+  await stream.text();
+
+  await waitFor(() => store.getSnapshot().events.some((e) => e.kind === "system" && e.message.includes("Stream opened")));
+  await waitFor(() =>
+    store.getSnapshot().events.some((e) => e.kind === "system" && e.message.includes("Connection closed")),
+  );
 });

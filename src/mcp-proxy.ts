@@ -27,6 +27,7 @@ interface ClientContext {
   key: string;
   userAgent?: string;
   sessionId?: string;
+  address?: string;
 }
 
 const HOP_BY_HOP = new Set([
@@ -97,8 +98,16 @@ export class McpProxy {
       key: this.clientKey(req, server),
       userAgent: req.headers.get("user-agent") ?? undefined,
       sessionId: req.headers.get("mcp-session-id") ?? undefined,
+      address: server.requestIP(req)?.address ?? undefined,
     };
-    store.touchClient(ctx.key, { userAgent: ctx.userAgent });
+    const knownClient = store.getClient(ctx.key);
+    store.touchClient(ctx.key, { userAgent: ctx.userAgent, address: ctx.address });
+    if (!knownClient) {
+      store.addSystem("info", "client", `Client connecting · ${describeClient(ctx)}`);
+    }
+    if (req.method === "DELETE" && ctx.sessionId) {
+      store.addSystem("info", "client", `Session terminated by client · ${describeClient(ctx)}`);
+    }
 
     const pending = new Map<string, PendingFull>();
     if (bodyBuffer && bodyBuffer.byteLength > 0) {
@@ -153,9 +162,16 @@ export class McpProxy {
       return new Response(null, { status: upstreamRes.status, headers });
     }
 
+    // A persistent MCP connection is the client's long-lived SSE stream (the
+    // GET notification channel), not the short-lived SSE a POST may reply with.
+    const isSse = contentType.includes("text/event-stream");
+    const persistent = isSse && req.method === "GET";
     const [clientSide, parseSide] = upstreamRes.body.tee();
     this.parseStream(parseSide, contentType, pending, store).catch(() => {});
-    const wrapped = this.trackStream(clientSide, store);
+    if (persistent) {
+      store.addSystem("info", "client", `Stream opened · ${describeClient(ctx)}`);
+    }
+    const wrapped = this.trackStream(clientSide, store, persistent ? ctx : undefined);
     return new Response(wrapped, { status: upstreamRes.status, headers });
   }
 
@@ -164,10 +180,14 @@ export class McpProxy {
   }
 
   /** Wrap a stream so the "connections" counter reflects live streams. */
-  private trackStream(stream: ReadableStream<Uint8Array>, store: Store): ReadableStream<Uint8Array> {
+  private trackStream(stream: ReadableStream<Uint8Array>, store: Store, ctx?: ClientContext): ReadableStream<Uint8Array> {
+    let closed = false;
     const done = () => {
+      if (closed) return;
+      closed = true;
       this.release();
       store.setStatus("proxy", { connections: this.activeRequests });
+      if (ctx) store.addSystem("info", "client", `Connection closed · ${describeClient(ctx)}`);
     };
     const reader = stream.getReader();
     return new ReadableStream<Uint8Array>({
@@ -216,10 +236,16 @@ export class McpProxy {
 
       if (msg.method === "initialize") {
         const info = (msg.params?.clientInfo ?? {}) as Record<string, unknown>;
-        store.touchClient(ctx.key, {
-          name: typeof info.name === "string" ? info.name : ctx.userAgent ?? ctx.key,
-          version: typeof info.version === "string" ? info.version : undefined,
-        });
+        const name = typeof info.name === "string" ? info.name : ctx.userAgent ?? ctx.key;
+        const version = typeof info.version === "string" ? info.version : undefined;
+        store.touchClient(ctx.key, { name, version });
+        const protocol = typeof msg.params?.protocolVersion === "string" ? msg.params.protocolVersion : undefined;
+        store.addSystem(
+          "success",
+          "client",
+          `Client initialized · ${name}${version ? ` ${version}` : ""}` +
+            `${protocol ? ` · protocol ${protocol}` : ""}${ctx.sessionId ? ` · session ${ctx.sessionId.slice(0, 8)}` : ""}`,
+        );
       }
 
       if (msg.method === "tools/call") {
@@ -354,6 +380,13 @@ export class McpProxy {
   get port(): number | undefined {
     return this.server?.port;
   }
+}
+
+/** Readable one-line description of a connecting client, for system logs. */
+function describeClient(ctx: ClientContext): string {
+  if (ctx.sessionId) return `session ${ctx.sessionId.slice(0, 8)}${ctx.userAgent ? ` · ${ctx.userAgent}` : ""}`;
+  const ua = ctx.userAgent ?? "unknown agent";
+  return ctx.address ? `${ua} · ${ctx.address}` : ua;
 }
 
 /** Flatten a tool result into readable text for the detail view. */

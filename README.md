@@ -122,6 +122,22 @@ then the user-agent + remote address. The human-readable name comes from the
 `initialize` request's `clientInfo.name` (e.g. `claude-ai`) and upgrades the
 raw user-agent label as soon as the handshake is seen.
 
+### Connection lifecycle logs
+
+The proxy also emits `[client]` system events for connection status changes,
+so the log view shows who is connecting and going away — not just tool calls:
+
+| Event | When |
+| --- | --- |
+| `Client connecting · …` | A previously unseen client key sends its first request |
+| `Client initialized · <name> <version> · protocol … · session …` | The `initialize` handshake is seen |
+| `Stream opened · …` | A client opens a persistent SSE stream (the `GET` channel) |
+| `Connection closed · …` | That stream ends or is cancelled |
+| `Session terminated by client · …` | The client sends `DELETE` with its `mcp-session-id` |
+
+These are `info`/`success` level, so they show under the `all` and `system`
+filters (press `f` to cycle); hard failures still show in the `tools` view.
+
 ### Notes
 
 - Supergateway's stateless mode logs `Child exited` at error level for every
