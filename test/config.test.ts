@@ -84,3 +84,19 @@ test("builds the expected supergateway arguments", () => {
   expect(args).toContain("secret");
   expect(args).toEqual(expect.arrayContaining(["--port", "8000", "--host", "127.0.0.1"]));
 });
+
+test("tunnel token is read from config and absent by default", () => {
+  const saved = [process.env.CLOUDFLARE_TUNNEL_TOKEN, process.env.TUNNEL_TOKEN];
+  delete process.env.CLOUDFLARE_TUNNEL_TOKEN;
+  delete process.env.TUNNEL_TOKEN;
+  try {
+    expect(loadConfig([], tempDir({})).tunnel.token).toBeUndefined();
+    const dir = tempDir({ "supergateway.config.json": { tunnel: { token: "abc", url: "https://mcp.example.com" } } });
+    const config = loadConfig([], dir);
+    expect(config.tunnel.token).toBe("abc");
+    expect(config.tunnel.url).toBe("https://mcp.example.com");
+  } finally {
+    if (saved[0] !== undefined) process.env.CLOUDFLARE_TUNNEL_TOKEN = saved[0];
+    if (saved[1] !== undefined) process.env.TUNNEL_TOKEN = saved[1];
+  }
+});

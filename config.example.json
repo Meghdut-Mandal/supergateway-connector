@@ -38,6 +38,7 @@
     "targetHost": "localhost",
     "targetPort": 8001,
     "url": null,
+    "token": "${CLOUDFLARE_TUNNEL_TOKEN}",
     "extraArgs": []
   },
 

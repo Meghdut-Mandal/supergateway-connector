@@ -1,7 +1,7 @@
 {
   "gateway": {
-    "inputTransport": "streamableHttp",
-    "inputUrl": "http://127.0.0.1:64542/stream",
+    "inputTransport": "stdio",
+    "stdio": "/Applications/OpenIDEA.app/Contents/MacOS/openidea --mcp-stdio --project '${IJ_MCP_SERVER_PROJECT_PATH:-/Users/mandalm/projects/arcanum}'",
     "outputTransport": "streamableHttp",
     "streamableHttpPath": "/mcp",
     "port": 8000,
@@ -9,14 +9,11 @@
     "logLevel": "info",
     "logFormat": "json",
     "healthEndpoint": "/healthz",
-    "healthCheck": "server",
-    "env": {
-      "IJ_MCP_SERVER_PROJECT_PATH": "${IJ_MCP_SERVER_PROJECT_PATH:-/Users/mandalm/projects/arcanum}"
-    }
+    "healthCheck": "server"
   },
   "proxy": {
     "host": "127.0.0.1",
-    "port": 8003
+    "port": 8001
   },
   "tunnel": {
     "provider": "cloudflared"

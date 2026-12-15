@@ -197,21 +197,40 @@ export class TunnelProcess {
     this.stopping = false;
     const t = this.config.tunnel;
 
-    if (this.staticUrl) {
-      this.store.setStatus("tunnel", { state: "up", url: this.staticUrl });
-      this.store.addSystem("success", "tunnel", `Using fixed public URL: ${this.staticUrl}`);
-      return;
+    if (t.token) {
+      this.store.setStatus("tunnel", { state: "starting" });
+      this.store.addSystem("info", "tunnel", "Starting Cloudflare named tunnel (token)");
+      if (!this.staticUrl) {
+        this.store.addSystem(
+          "warn",
+          "tunnel",
+          'Named tunnel has no known hostname; set "tunnel.url" to your public hostname to display it',
+        );
+      }
+      // Token goes via env so it does not show up in the process list.
+      this.proc = spawn([...launcher(t.command), "tunnel", "--no-autoupdate", "run", ...t.extraArgs], {
+        env: { ...process.env, TUNNEL_TOKEN: t.token },
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+    } else {
+      if (this.staticUrl) {
+        this.store.setStatus("tunnel", { state: "up", url: this.staticUrl });
+        this.store.addSystem("success", "tunnel", `Using fixed public URL: ${this.staticUrl}`);
+        return;
+      }
+
+      const target = `http://${t.targetHost ?? "localhost"}:${t.targetPort ?? this.config.proxy.port}`;
+      this.store.setStatus("tunnel", { state: "starting" });
+      this.store.addSystem("info", "tunnel", `Opening Cloudflare quick tunnel to ${target}`);
+
+      this.proc = spawn([...launcher(t.command), "tunnel", "--url", target, "--no-autoupdate", ...t.extraArgs], {
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "pipe",
+      });
     }
-
-    const target = `http://${t.targetHost ?? "localhost"}:${t.targetPort ?? this.config.proxy.port}`;
-    this.store.setStatus("tunnel", { state: "starting" });
-    this.store.addSystem("info", "tunnel", `Opening Cloudflare quick tunnel to ${target}`);
-
-    this.proc = spawn([...launcher(t.command), "tunnel", "--url", target, "--no-autoupdate", ...t.extraArgs], {
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-    });
 
     this.store.setStatus("tunnel", { pid: this.proc.pid, state: "starting" });
     const handle = (line: string) => this.onLine(line);
@@ -221,14 +240,24 @@ export class TunnelProcess {
   }
 
   private onLine(line: string) {
-    const match = line.match(TRYCLOUDFLARE);
-    if (match) {
-      const url = match[0];
-      if (this.store.getSnapshot().statuses.tunnel.url !== url) {
-        this.store.setStatus("tunnel", { state: "up", url, detail: undefined });
-        this.store.addSystem("success", "tunnel", `Public URL ready: ${url}`);
+    if (this.config.tunnel.token) {
+      if (/registered tunnel connection/i.test(line)) {
+        if (this.store.getSnapshot().statuses.tunnel.state !== "up") {
+          this.store.setStatus("tunnel", { state: "up", url: this.staticUrl, detail: undefined });
+          this.store.addSystem("success", "tunnel", `Named tunnel connected${this.staticUrl ? `: ${this.staticUrl}` : ""}`);
+        }
+        return;
       }
-      return;
+    } else {
+      const match = line.match(TRYCLOUDFLARE);
+      if (match) {
+        const url = match[0];
+        if (this.store.getSnapshot().statuses.tunnel.url !== url) {
+          this.store.setStatus("tunnel", { state: "up", url, detail: undefined });
+          this.store.addSystem("success", "tunnel", `Public URL ready: ${url}`);
+        }
+        return;
+      }
     }
     if (/error|failed|unable/i.test(line)) {
       this.store.setStatus("tunnel", { detail: line.trim() });

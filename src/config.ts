@@ -67,8 +67,14 @@ export interface TunnelConfig {
   targetPort?: number;
   /** Host to expose; defaults to `localhost`. */
   targetHost?: string;
-  /** Fixed public URL, if you bring your own named tunnel. */
+  /** Fixed public URL (the public hostname configured for your named tunnel). */
   url?: string;
+  /**
+   * Cloudflare named-tunnel token. When set, `cloudflared tunnel run` is used
+   * (ingress is configured in the Cloudflare dashboard); otherwise a temporary
+   * quick tunnel is opened. Falls back to $CLOUDFLARE_TUNNEL_TOKEN / $TUNNEL_TOKEN.
+   */
+  token?: string;
   extraArgs: string[];
 }
 
@@ -222,6 +228,10 @@ export function loadConfig(argv = process.argv.slice(2), cwd = process.cwd()): A
     targetHost: tunnelRaw.targetHost ? String(tunnelRaw.targetHost) : "localhost",
     targetPort: parseIntOr(tunnelRaw.targetPort, 0) || proxy.port,
     url: tunnelRaw.url ? String(tunnelRaw.url) : undefined,
+    token:
+      String(
+        tunnelRaw.token ?? process.env.CLOUDFLARE_TUNNEL_TOKEN ?? process.env.TUNNEL_TOKEN ?? "",
+      ).trim() || undefined,
     extraArgs: Array.isArray(tunnelRaw.extraArgs) ? tunnelRaw.extraArgs.map(String) : [],
   };
 
