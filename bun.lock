@@ -7,12 +7,16 @@
       "dependencies": {
         "ink": "^8.0.0",
         "react": "^19.3.1",
+        "slice-ansi": "^9.0.1",
+        "string-width": "^8.3.0",
+        "wrap-ansi": "^10.0.2",
       },
       "devDependencies": {
         "@types/bun": "^1.4.3",
         "@types/node": "^26.6.5",
         "@types/react": "^19.3.0",
         "bun-types": "^1.4.3",
+        "strip-ansi": "^7.2.0",
         "typescript": "^7.0.2",
       },
     },
