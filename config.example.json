@@ -6,6 +6,7 @@
     "command": "supergateway",
     "inputTransport": "streamableHttp",
     "inputUrl": "http://127.0.0.1:64542/stream",
+    "headers": {},
     "stdio": "uvx mcp-server-git",
     "outputTransport": "streamableHttp",
     "streamableHttpPath": "/mcp",

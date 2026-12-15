@@ -64,6 +64,7 @@ test("builds the expected supergateway arguments", () => {
     "config.json": {
       gateway: {
         inputUrl: "http://127.0.0.1:64542/stream",
+        headers: { Authorization: "Bearer test-token", "X-Test": "upstream" },
         port: 8000,
         streamableHttpPath: "/mcp",
         stateful: true,
@@ -75,6 +76,8 @@ test("builds the expected supergateway arguments", () => {
   const args = new GatewayProcess(config, new Store()).buildArgs();
   expect(args).toContain("--streamableHttp");
   expect(args).toContain("http://127.0.0.1:64542/stream");
+  const headers = args.flatMap((arg, index) => arg === "--header" ? [args[index + 1]] : []);
+  expect(headers).toEqual(["Authorization: Bearer test-token", "X-Test: upstream"]);
   expect(args).toContain("--outputTransport");
   expect(args).toContain("--stateful");
   expect(args).toContain("--apiKey");

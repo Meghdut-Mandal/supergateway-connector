@@ -75,6 +75,7 @@ file is handed straight to `supergateway --config <file>`.
   "gateway": {
     "inputTransport": "streamableHttp",        // streamableHttp | sse | stdio
     "inputUrl": "http://127.0.0.1:64542/stream",
+    "headers": {},                            // upstream headers for HTTP inputs
     "outputTransport": "streamableHttp",       // streamableHttp | sse | ws
     "streamableHttpPath": "/mcp",
     "port": 8000,

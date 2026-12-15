@@ -27,6 +27,8 @@ export interface GatewayConfig {
   inputTransport: "streamableHttp" | "sse" | "stdio";
   /** Upstream MCP URL for `streamableHttp` / `sse` inputs. */
   inputUrl?: string;
+  /** Headers sent to the upstream MCP server for HTTP inputs. */
+  headers: Record<string, string>;
   /** Shell command line for `stdio` inputs. */
   stdio?: string;
   /** Port the gateway listens on. */
@@ -185,6 +187,9 @@ export function loadConfig(argv = process.argv.slice(2), cwd = process.cwd()): A
     command: String(gatewayRaw.command ?? "supergateway"),
     inputTransport: (gatewayRaw.inputTransport ?? "streamableHttp") as GatewayConfig["inputTransport"],
     inputUrl: gatewayRaw.inputUrl ?? "http://127.0.0.1:64542/stream",
+    headers: Object.fromEntries(
+      Object.entries(asRecord(gatewayRaw.headers)).map(([name, value]) => [name, String(value)]),
+    ),
     stdio: gatewayRaw.stdio,
     port: gatewayPort,
     host: String(gatewayRaw.host ?? "127.0.0.1"),

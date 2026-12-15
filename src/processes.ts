@@ -71,6 +71,12 @@ export class GatewayProcess {
       else if (g.inputTransport === "sse" && g.inputUrl) args.push("--sse", g.inputUrl);
       else if (g.inputTransport === "stdio" && g.stdio) args.push("--stdio", g.stdio);
 
+      if (g.inputTransport === "streamableHttp" || g.inputTransport === "sse") {
+        for (const [name, value] of Object.entries(g.headers)) {
+          args.push("--header", `${name}: ${value}`);
+        }
+      }
+
       args.push("--outputTransport", g.outputTransport);
       if (g.outputTransport === "streamableHttp") {
         args.push("--streamableHttpPath", g.streamableHttpPath);
@@ -97,7 +103,7 @@ export class GatewayProcess {
     const g = this.config.gateway;
     const args = this.buildArgs();
     this.startedAt = Date.now();
-    this.store.addSystem("info", "gateway", `Starting gateway: ${g.command} ${args.join(" ")}`);
+    this.store.addSystem("info", "gateway", `Starting gateway: ${g.command}`);
 
     this.proc = spawn([...launcher(g.command), ...args], {
       env: { ...process.env, ...g.env },
