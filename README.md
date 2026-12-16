@@ -9,8 +9,8 @@ chain). Click a tool call to expand its full JSON-RPC detail; click the URL to
 copy it to your clipboard.
 
 ```
-cloudflared (public https URL)  →  observability proxy  →  supergateway  →  MCP server
-        quick tunnel                 (this TUI, in-process)     (from cwd config)   (your server)
+tunnl.gg (public https URL)  →  observability proxy  →  supergateway  →  MCP server
+        ssh tunnel                   (this TUI, in-process)     (from cwd config)   (your server)
 ```
 
 The proxy is the trick that makes client attribution exact: it sees the raw
@@ -29,10 +29,10 @@ bun run simple     # the original, non-interactive index.ts
 Then, from a client:
 
 ```
-https://<your-tunnel>.trycloudflare.com/mcp
+https://<your-name>.tunnl.gg/mcp
 ```
 
-The URL is printed in the header as soon as `cloudflared` announces it.
+The URL is printed in the header as soon as tunnl.gg announces it.
 
 ## Keys and mouse
 
@@ -90,46 +90,10 @@ file is handed straight to `supergateway --config <file>`.
     "extraArgs": []
   },
   "proxy": { "host": "127.0.0.1", "port": 8001 },   // tunnel points here
-  "tunnel": { "provider": "cloudflared", "url": null, "token": "${CLOUDFLARE_TUNNEL_TOKEN}" },
+  "tunnel": { "url": "https://<your-name>.tunnl.gg" },
   "ui": { "filter": "tools", "maxEvents": 5000 }
 }
 ```
-
-### Named tunnel (optional)
-
-If a Cloudflare tunnel token is available, the connector runs your named tunnel
-(`cloudflared tunnel run`). Without one it falls back to a temporary
-`trycloudflare.com` quick tunnel. The token is read from `tunnel.token`, then
-`$CLOUDFLARE_TUNNEL_TOKEN`, then `$TUNNEL_TOKEN`.
-
-A named tunnel doesn't print its hostname, so set `tunnel.url` to your public
-hostname (e.g. `https://mcp.example.com`) to have it shown. In the Cloudflare
-dashboard, point that hostname's service at `http://localhost:<proxy port>`
-(8001 by default).
-
-#### Setting the token globally in fish
-
-Use the token from the dashboard's install command (the long `eyJ...` string
-after `cloudflared service install`). Export it as a universal variable so every
-fish session, and any executable launched from it, inherits it:
-
-```fish
-set -Ux CLOUDFLARE_TUNNEL_TOKEN eyJhIjoi...your-token...
-```
-
-`-U` persists it across sessions and reboots (stored in
-`~/.config/fish/fish_variables`); `-x` exports it to child processes. Open a new
-shell, or run the command in the current one, then verify:
-
-```fish
-env | grep CLOUDFLARE_TUNNEL_TOKEN
-```
-
-To remove it: `set -e CLOUDFLARE_TUNNEL_TOKEN`.
-
-Alternatively, add `set -gx CLOUDFLARE_TUNNEL_TOKEN ...` to
-`~/.config/fish/config.fish`. Note that GUI-launched apps on macOS don't read
-fish config, so start the connector from a fish terminal.
 
 See [`config.example.json`](./config.example.json) for every field.
 
@@ -137,7 +101,7 @@ See [`config.example.json`](./config.example.json) for every field.
 
 - **`src/config.ts`** loads and normalises the cwd config.
 - **`src/processes.ts`** spawns `supergateway` (args derived from the config)
-  and `cloudflared`, scraping the `*.trycloudflare.com` URL from its output,
+  and an `ssh` tunnel to tunnl.gg, scraping the `*.tunnl.gg` URL from its output,
   with restart-on-crash and a periodic MCP health ping.
 - **`src/mcp-proxy.ts`** is the in-process Bun server the tunnel targets. It
   forwards requests byte-for-byte and `tee()`s responses so it can correlate
@@ -206,7 +170,7 @@ target into `dist/`:
 
 Two things to know:
 
-- The binary still shells out to **`supergateway`** and **`cloudflared`**, so
+- The binary still shells out to **`supergateway`** and **`ssh`**, so
   both must be on `PATH` at run time. Only the TUI itself is self-contained.
 - Config discovery is unchanged — it still reads
   `supergateway.config.json` / `config.json` from the **current working
@@ -226,19 +190,21 @@ row sits on the terminal line the click math assumes.
 
 ## tunnl.gg tunnel (SSH, no install)
 
-Instead of `cloudflared`, the tunnel can use [tunnl.gg](https://tunnl.gg), which
-only needs the system `ssh` client. It runs the equivalent of:
+The tunnel uses [tunnl.gg](https://tunnl.gg) and only needs the system `ssh`
+client. It runs the equivalent of:
 
 ```bash
 ssh -t -R 80:localhost:<proxy-port> proxy.tunnl.gg
 ```
 
 ```jsonc
-"tunnel": { "provider": "tunnl" }
-// your existing stable URL (user defaults to "stable"; key must be registered)
-"tunnel": { "provider": "tunnl", "url": "https://<your-name>.tunnl.gg" }
-// pin a specific key if several are loaded:
-"tunnel": { "provider": "tunnl", "url": "...", "extraArgs": ["-i", "~/.ssh/id_ed25519", "-o", "IdentitiesOnly=yes"] }
+// random URL each run
+"tunnel": {}
+// your existing stable URL (user defaults to "stable"; key must be registered
+// first with: ssh -t link@proxy.tunnl.gg)
+"tunnel": { "url": "https://<your-name>.tunnl.gg" }
+// pin a specific key if several are loaded
+"tunnel": { "url": "...", "extraArgs": ["-i", "~/.ssh/id_ed25519", "-o", "IdentitiesOnly=yes"] }
 ```
 
 The public `https://<name>.tunnl.gg` URL is scraped from ssh output. Free

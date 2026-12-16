@@ -3,7 +3,6 @@ import { buildTunnlArgs, parseTunnlUrl } from "../src/processes";
 import type { TunnelConfig } from "../src/config";
 
 const base: TunnelConfig = {
-  provider: "tunnl",
   command: "ssh",
   host: "proxy.tunnl.gg",
   targetHost: "localhost",

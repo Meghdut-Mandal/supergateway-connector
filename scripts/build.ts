@@ -8,7 +8,7 @@
  *
  * Bun embeds its runtime, so the resulting file runs with no Bun, Node or
  * `bun install` on the target. It still shells out to `supergateway` and
- * `cloudflared`, which must be on PATH at run time.
+ * `ssh`, which must be on PATH at run time.
  */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";

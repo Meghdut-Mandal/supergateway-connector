@@ -3,7 +3,7 @@
  *
  * The app is a thin observability layer that sits in front of `supergateway`:
  *
- *   cloudflared (public URL)  ->  observability proxy  ->  supergateway  ->  MCP server
+ *   tunnl.gg (public URL)  ->  observability proxy  ->  supergateway  ->  MCP server
  *
  * The proxy sees every JSON-RPC request a client sends, so it can attribute
  * each tool call to the client that made it, while still forwarding bytes

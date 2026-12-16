@@ -1,7 +1,7 @@
 {
   "name": "supergateway-connector",
   "version": "1.0.0",
-  "description": "Cloudflare tunnel + supergateway with an Ink terminal UI for observing MCP tool calls",
+  "description": "tunnl.gg tunnel + supergateway with an Ink terminal UI for observing MCP tool calls",
   "main": "src/index.tsx",
   "scripts": {
     "start": "bun run src/index.tsx",

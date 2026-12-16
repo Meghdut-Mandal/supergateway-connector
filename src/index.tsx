@@ -2,7 +2,7 @@
 /**
  * Supergateway Connector — an Ink TUI for the tunnel in `index.ts`.
  *
- *   cloudflared (public URL)  ->  observability proxy  ->  supergateway  ->  MCP server
+ *   tunnl.gg (public URL)  ->  observability proxy  ->  supergateway  ->  MCP server
  *
  * The header keeps the public MCP URL and every component's status on screen.
  * The list below streams tool calls (name + calling client); click a row to

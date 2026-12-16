@@ -33,12 +33,12 @@
   },
 
   "tunnel": {
-    "provider": "cloudflared",
-    "command": "cloudflared",
+    "command": "ssh",
+    "host": "proxy.tunnl.gg",
+    "user": "stable",
     "targetHost": "localhost",
     "targetPort": 8001,
-    "url": null,
-    "token": "${CLOUDFLARE_TUNNEL_TOKEN}",
+    "url": "https://<your-name>.tunnl.gg",
     "extraArgs": []
   },
 

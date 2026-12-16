@@ -9,7 +9,7 @@
     "logLevel": "info",
     "logFormat": "json"
   },
-  "tunnel": { "provider": "tunnl",  "url": "https://swift-storm-fa2bb8a1.tunnl.gg"},
+  "tunnel": { "url": "https://swift-storm-fa2bb8a1.tunnl.gg"},
   "proxy": {
     "host": "127.0.0.1",
     "port": 8001
