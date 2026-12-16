@@ -9,8 +9,8 @@ chain). Click a tool call to expand its full JSON-RPC detail; click the URL to
 copy it to your clipboard.
 
 ```
-cloudflared (public https URL)  →  observability proxy  →  supergateway  →  MCP server
-        quick tunnel                 (this TUI, in-process)     (from cwd config)   (your server)
+tunnl.gg (public https URL)  →  observability proxy  →  supergateway  →  MCP server
+        ssh tunnel                   (this TUI, in-process)     (from cwd config)   (your server)
 ```
 
 The proxy is the trick that makes client attribution exact: it sees the raw
@@ -29,10 +29,10 @@ bun run simple     # the original, non-interactive index.ts
 Then, from a client:
 
 ```
-https://<your-tunnel>.trycloudflare.com/mcp
+https://<your-name>.tunnl.gg/mcp
 ```
 
-The URL is printed in the header as soon as `cloudflared` announces it.
+The URL is printed in the header as soon as tunnl.gg announces it.
 
 ## Keys and mouse
 
@@ -90,7 +90,7 @@ file is handed straight to `supergateway --config <file>`.
     "extraArgs": []
   },
   "proxy": { "host": "127.0.0.1", "port": 8001 },   // tunnel points here
-  "tunnel": { "provider": "cloudflared", "url": null },
+  "tunnel": { "url": "https://<your-name>.tunnl.gg" },
   "ui": { "filter": "tools", "maxEvents": 5000 }
 }
 ```
@@ -101,7 +101,7 @@ See [`config.example.json`](./config.example.json) for every field.
 
 - **`src/config.ts`** loads and normalises the cwd config.
 - **`src/processes.ts`** spawns `supergateway` (args derived from the config)
-  and `cloudflared`, scraping the `*.trycloudflare.com` URL from its output,
+  and an `ssh` tunnel to tunnl.gg, scraping the `*.tunnl.gg` URL from its output,
   with restart-on-crash and a periodic MCP health ping.
 - **`src/mcp-proxy.ts`** is the in-process Bun server the tunnel targets. It
   forwards requests byte-for-byte and `tee()`s responses so it can correlate
@@ -170,7 +170,7 @@ target into `dist/`:
 
 Two things to know:
 
-- The binary still shells out to **`supergateway`** and **`cloudflared`**, so
+- The binary still shells out to **`supergateway`** and **`ssh`**, so
   both must be on `PATH` at run time. Only the TUI itself is self-contained.
 - Config discovery is unchanged — it still reads
   `supergateway.config.json` / `config.json` from the **current working
@@ -187,3 +187,26 @@ The tests include an end-to-end proxy test (a fake upstream answers `initialize`
 and `tools/call` over SSE) and render tests that assert, among other things,
 that no rendered line ever exceeds the terminal width and that the first list
 row sits on the terminal line the click math assumes.
+
+## tunnl.gg tunnel (SSH, no install)
+
+The tunnel uses [tunnl.gg](https://tunnl.gg) and only needs the system `ssh`
+client. It runs the equivalent of:
+
+```bash
+ssh -t -R 80:localhost:<proxy-port> proxy.tunnl.gg
+```
+
+```jsonc
+// random URL each run
+"tunnel": {}
+// your existing stable URL (user defaults to "stable"; key must be registered
+// first with: ssh -t link@proxy.tunnl.gg)
+"tunnel": { "url": "https://<your-name>.tunnl.gg" }
+// pin a specific key if several are loaded
+"tunnel": { "url": "...", "extraArgs": ["-i", "~/.ssh/id_ed25519", "-o", "IdentitiesOnly=yes"] }
+```
+
+The public `https://<name>.tunnl.gg` URL is scraped from ssh output. Free
+tunnels last at most 24h, and browsers see a one-time warning page (MCP clients
+are unaffected).

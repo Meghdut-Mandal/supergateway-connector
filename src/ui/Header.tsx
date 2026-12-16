@@ -1,7 +1,7 @@
 /** The pinned header: persistent public URL + live component status. */
 import { Box, Text } from "ink";
 import type { Statuses } from "../types";
-import { clip, visibleWidth } from "./format";
+import { clip, missingTunnelUrlMessage, visibleWidth } from "./format";
 import { colors, stateColor, stateGlyph } from "./theme";
 
 interface HeaderProps {
@@ -34,7 +34,7 @@ function Sep() {
 export function Header({ statuses, configName, mcpPath, width, clientCount }: HeaderProps) {
   const base = statuses.tunnel.url;
   const fullUrl = base ? `${base.replace(/\/$/, "")}${mcpPath}` : undefined;
-  const urlText = fullUrl ?? (statuses.tunnel.state === "up" ? "(no url)" : "waiting for tunnel…");
+  const urlText = fullUrl ?? missingTunnelUrlMessage(statuses.tunnel.state);
 
   const mcp = statuses.mcp;
   const serverLabel = mcp.serverName ? `${mcp.serverName}${mcp.version ? ` ${mcp.version}` : ""}` : "";

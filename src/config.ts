@@ -60,21 +60,18 @@ export interface ProxyConfig {
 }
 
 export interface TunnelConfig {
-  /** Tunnel provider. Only `cloudflared` is supported out of the box. */
-  provider: "cloudflared";
+  /** SSH executable used to open the tunnel. */
   command: string;
+  /** SSH user (e.g. `stable` for a key-bound stable URL). */
+  user?: string;
+  /** tunnl.gg SSH server host. Defaults to `proxy.tunnl.gg`. */
+  host?: string;
   /** Port to expose; defaults to the proxy port. */
   targetPort?: number;
   /** Host to expose; defaults to `localhost`. */
   targetHost?: string;
-  /** Fixed public URL (the public hostname configured for your named tunnel). */
+  /** Fixed public URL (your tunnl.gg stable URL). */
   url?: string;
-  /**
-   * Cloudflare named-tunnel token. When set, `cloudflared tunnel run` is used
-   * (ingress is configured in the Cloudflare dashboard); otherwise a temporary
-   * quick tunnel is opened. Falls back to $CLOUDFLARE_TUNNEL_TOKEN / $TUNNEL_TOKEN.
-   */
-  token?: string;
   extraArgs: string[];
 }
 
@@ -223,15 +220,13 @@ export function loadConfig(argv = process.argv.slice(2), cwd = process.cwd()): A
   };
 
   const tunnel: TunnelConfig = {
-    provider: "cloudflared",
-    command: String(tunnelRaw.command ?? "cloudflared"),
+    command: String(tunnelRaw.command ?? "ssh"),
+    // A pinned public URL implies a key-bound stable tunnel.
+    user: tunnelRaw.user ? String(tunnelRaw.user) : tunnelRaw.url ? "stable" : undefined,
+    host: tunnelRaw.host ? String(tunnelRaw.host) : "proxy.tunnl.gg",
     targetHost: tunnelRaw.targetHost ? String(tunnelRaw.targetHost) : "localhost",
     targetPort: parseIntOr(tunnelRaw.targetPort, 0) || proxy.port,
     url: tunnelRaw.url ? String(tunnelRaw.url) : undefined,
-    token:
-      String(
-        tunnelRaw.token ?? process.env.CLOUDFLARE_TUNNEL_TOKEN ?? process.env.TUNNEL_TOKEN ?? "",
-      ).trim() || undefined,
     extraArgs: Array.isArray(tunnelRaw.extraArgs) ? tunnelRaw.extraArgs.map(String) : [],
   };
 

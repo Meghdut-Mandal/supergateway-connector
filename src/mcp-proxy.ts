@@ -1,7 +1,7 @@
 /**
  * The observability proxy.
  *
- * It sits in front of `supergateway` (cloudflared -> proxy -> supergateway)
+ * It sits in front of `supergateway` (tunnl.gg -> proxy -> supergateway)
  * and forwards every HTTP request byte-for-byte, but it inspects JSON-RPC
  * bodies on the way through so it can:
  *

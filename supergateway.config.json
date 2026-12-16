@@ -1,22 +1,18 @@
 {
   "gateway": {
     "inputTransport": "stdio",
-    "stdio": "/Applications/OpenIDEA.app/Contents/MacOS/openidea --mcp-stdio --project '${IJ_MCP_SERVER_PROJECT_PATH:-/Users/mandalm/projects/arcanum}'",
+    "stdio": "/Applications/OpenIDEA.app/Contents/MacOS/openidea --mcp-stdio --project /Users/mandalm/projects/arcanum",
     "outputTransport": "streamableHttp",
     "streamableHttpPath": "/mcp",
     "port": 8000,
     "host": "127.0.0.1",
     "logLevel": "info",
-    "logFormat": "json",
-    "healthEndpoint": "/healthz",
-    "healthCheck": "server"
+    "logFormat": "json"
   },
+  "tunnel": { "url": "https://swift-storm-fa2bb8a1.tunnl.gg"},
   "proxy": {
     "host": "127.0.0.1",
     "port": 8001
-  },
-  "tunnel": {
-    "provider": "cloudflared"
   },
   "ui": {
     "filter": "tools",

@@ -8,7 +8,7 @@ import { URL_START_COL } from "../src/ui/layout";
 
 function sampleStore(): Store {
   const store = new Store();
-  store.setStatus("tunnel", { state: "up", url: "https://silly-words-here.trycloudflare.com" });
+  store.setStatus("tunnel", { state: "up", url: "https://silly-words-here.tunnl.gg" });
   store.setStatus("gateway", { state: "up", port: 8000 });
   store.setStatus("proxy", { state: "up", port: 8001 });
   store.setStatus("mcp", { state: "up", latencyMs: 12 });
@@ -32,7 +32,7 @@ test("renders the persistent URL and a tool call row", () => {
     <App store={sampleStore()} configName="config.json" mcpPath="/mcp" initialFilter="tools" onQuit={() => {}} columns={120} rows={30} />,
     { columns: 120 },
   );
-  expect(output).toContain("https://silly-words-here.trycloudflare.com/mcp");
+  expect(output).toContain("https://silly-words-here.tunnl.gg/mcp");
   expect(output).toContain("read_file");
   expect(output).toContain("claude-ai");
   expect(output).toContain("WebStorm MCP Server");
