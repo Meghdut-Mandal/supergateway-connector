@@ -10,7 +10,7 @@ import type { Store } from "../store";
 import type { ClientRef, UiEvent } from "../types";
 import { Header } from "./Header";
 import { buildRows } from "./rows";
-import { clip } from "./format";
+import { clip, missingTunnelUrlMessage } from "./format";
 import { colors, glyph } from "./theme";
 import { useTerminalInput } from "./useTerminalInput";
 import { CHROME, FOOTER_H, LIST_BORDER, LIST_FIRST_ROW, hitTestUrl } from "./layout";
@@ -59,6 +59,7 @@ export function App({ store, configName, mcpPath, initialFilter, onQuit, columns
   const contentWidth = Math.max(20, columns - 4);
 
   // The public URL a client would use: tunnel origin + configured MCP path.
+  const tunnelState = snapshot.statuses.tunnel.state;
   const tunnelUrl = snapshot.statuses.tunnel.url;
   const publicUrl = tunnelUrl ? `${tunnelUrl.replace(/\/$/, "")}${mcpPath}` : undefined;
 
@@ -96,13 +97,13 @@ export function App({ store, configName, mcpPath, initialFilter, onQuit, columns
 
   const copyUrl = useCallback(() => {
     if (!publicUrl) {
-      showToast("No URL yet — waiting for the tunnel", false);
+      showToast(missingTunnelUrlMessage(tunnelState), false);
       return;
     }
     void copyToClipboard(publicUrl).then((ok) => {
       showToast(ok ? "URL copied to clipboard" : "No clipboard tool found (pbcopy / wl-copy / xclip)", ok);
     });
-  }, [publicUrl, showToast]);
+  }, [publicUrl, showToast, tunnelState]);
 
   const quit = useCallback(() => {
     exit();

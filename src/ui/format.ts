@@ -2,6 +2,20 @@
 import sliceAnsi from "slice-ansi";
 import stringWidth from "string-width";
 import wrapAnsi from "wrap-ansi";
+import type { Statuses } from "../types";
+
+export function missingTunnelUrlMessage(state: Statuses["tunnel"]["state"]): string {
+  switch (state) {
+    case "up":
+      return "Named tunnel needs tunnel.url";
+    case "error":
+      return "Tunnel failed. See the tunnel error below.";
+    case "stopped":
+      return "Tunnel stopped";
+    default:
+      return "Waiting for tunnel…";
+  }
+}
 
 /** Visible width of a string, ignoring ANSI escapes. */
 export function visibleWidth(text: string): number {
