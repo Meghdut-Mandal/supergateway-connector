@@ -191,22 +191,76 @@ row sits on the terminal line the click math assumes.
 ## tunnl.gg tunnel (SSH, no install)
 
 The tunnel uses [tunnl.gg](https://tunnl.gg) and only needs the system `ssh`
-client. It runs the equivalent of:
+client. With no `tunnel` config it gets a random URL on every run, equivalent to:
 
 ```bash
 ssh -t -R 80:localhost:<proxy-port> proxy.tunnl.gg
 ```
 
-```jsonc
-// random URL each run
-"tunnel": {}
-// your existing stable URL (user defaults to "stable"; key must be registered
-// first with: ssh -t link@proxy.tunnl.gg)
-"tunnel": { "url": "https://<your-name>.tunnl.gg" }
-// pin a specific key if several are loaded
-"tunnel": { "url": "...", "extraArgs": ["-i", "~/.ssh/id_ed25519", "-o", "IdentitiesOnly=yes"] }
+### Setting up a stable URL
+
+A stable URL is free and stays the same across reconnects. It is tied to your
+SSH key, which must be registered to a free tunnl.gg account.
+
+1. **Create an SSH key** (skip if you already have one):
+
+   ```bash
+   ssh-keygen -t ed25519
+   ```
+
+2. **Register the key.** Connect as `link`, open the link it prints and sign in
+   with your email (no password, about 30 seconds):
+
+   ```bash
+   ssh -t link@proxy.tunnl.gg
+   ```
+
+3. **Get your URL.** Connect once as `stable` and note the
+   `https://<name>.tunnl.gg` URL it prints (use any local port, then Ctrl-C):
+
+   ```bash
+   ssh -t -R 80:localhost:8001 stable@proxy.tunnl.gg
+   ```
+
+4. **Pin it in `supergateway.config.json`:**
+
+   ```json
+   "tunnel": { "url": "https://<name>.tunnl.gg" }
+   ```
+
+   Setting `url` makes the connector connect as `stable@proxy.tunnl.gg` and
+   show that URL in the header. If tunnl.gg assigns a different URL, a warning
+   appears (usually the wrong key was used).
+
+5. **Start the connector** (`bun start`) and use `https://<name>.tunnl.gg/mcp`.
+
+### Tunnel options
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `url` | none | Your stable URL. Implies `user: "stable"`. |
+| `user` | `stable` if `url` is set | SSH user. |
+| `host` | `proxy.tunnl.gg` | tunnl.gg SSH server. |
+| `command` | `ssh` | SSH executable. |
+| `targetHost` / `targetPort` | `localhost` / proxy port | What the tunnel exposes. |
+| `extraArgs` | `[]` | Extra ssh args. |
+
+If several SSH keys are loaded, pin the registered one:
+
+```json
+"tunnel": {
+  "url": "https://<name>.tunnl.gg",
+  "extraArgs": ["-i", "~/.ssh/id_ed25519", "-o", "IdentitiesOnly=yes"]
+}
 ```
 
-The public `https://<name>.tunnl.gg` URL is scraped from ssh output. Free
-tunnels last at most 24h, and browsers see a one-time warning page (MCP clients
-are unaffected).
+### Notes and limits
+
+- Only one live tunnel per key. Reconnecting replaces the old connection, so
+  stop any other `ssh ... stable@proxy.tunnl.gg` session first (a leftover one
+  can make the connector's tunnel drop).
+- Free tunnels close after 24h, or after 2h with no traffic. The connector
+  reconnects automatically.
+- Browsers see a one-time warning page; MCP clients and curl are unaffected.
+- Limits: 3 tunnels per IP, 64 MB per request/response, 5 GB per day.
+- TLS ends at the tunnl.gg edge, so traffic is not end-to-end encrypted.
