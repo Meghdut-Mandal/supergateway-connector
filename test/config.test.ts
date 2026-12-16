@@ -100,3 +100,20 @@ test("tunnel token is read from config and absent by default", () => {
     if (saved[1] !== undefined) process.env.TUNNEL_TOKEN = saved[1];
   }
 });
+
+test("tunnl provider defaults to ssh and proxy.tunnl.gg", () => {
+  const dir = tempDir({ "supergateway.config.json": { tunnel: { provider: "tunnl" } } });
+  const { tunnel } = loadConfig([], dir);
+  expect(tunnel.provider).toBe("tunnl");
+  expect(tunnel.command).toBe("ssh");
+  expect(tunnel.host).toBe("proxy.tunnl.gg");
+});
+
+test("tunnl with a pinned url defaults to the stable user", () => {
+  const dir = tempDir({
+    "supergateway.config.json": { tunnel: { provider: "tunnl", url: "https://brave-fox-7c41e09b.tunnl.gg" } },
+  });
+  const { tunnel } = loadConfig([], dir);
+  expect(tunnel.user).toBe("stable");
+  expect(tunnel.url).toBe("https://brave-fox-7c41e09b.tunnl.gg");
+});

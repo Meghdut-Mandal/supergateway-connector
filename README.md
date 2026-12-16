@@ -90,10 +90,46 @@ file is handed straight to `supergateway --config <file>`.
     "extraArgs": []
   },
   "proxy": { "host": "127.0.0.1", "port": 8001 },   // tunnel points here
-  "tunnel": { "provider": "cloudflared", "url": null },
+  "tunnel": { "provider": "cloudflared", "url": null, "token": "${CLOUDFLARE_TUNNEL_TOKEN}" },
   "ui": { "filter": "tools", "maxEvents": 5000 }
 }
 ```
+
+### Named tunnel (optional)
+
+If a Cloudflare tunnel token is available, the connector runs your named tunnel
+(`cloudflared tunnel run`). Without one it falls back to a temporary
+`trycloudflare.com` quick tunnel. The token is read from `tunnel.token`, then
+`$CLOUDFLARE_TUNNEL_TOKEN`, then `$TUNNEL_TOKEN`.
+
+A named tunnel doesn't print its hostname, so set `tunnel.url` to your public
+hostname (e.g. `https://mcp.example.com`) to have it shown. In the Cloudflare
+dashboard, point that hostname's service at `http://localhost:<proxy port>`
+(8001 by default).
+
+#### Setting the token globally in fish
+
+Use the token from the dashboard's install command (the long `eyJ...` string
+after `cloudflared service install`). Export it as a universal variable so every
+fish session, and any executable launched from it, inherits it:
+
+```fish
+set -Ux CLOUDFLARE_TUNNEL_TOKEN eyJhIjoi...your-token...
+```
+
+`-U` persists it across sessions and reboots (stored in
+`~/.config/fish/fish_variables`); `-x` exports it to child processes. Open a new
+shell, or run the command in the current one, then verify:
+
+```fish
+env | grep CLOUDFLARE_TUNNEL_TOKEN
+```
+
+To remove it: `set -e CLOUDFLARE_TUNNEL_TOKEN`.
+
+Alternatively, add `set -gx CLOUDFLARE_TUNNEL_TOKEN ...` to
+`~/.config/fish/config.fish`. Note that GUI-launched apps on macOS don't read
+fish config, so start the connector from a fish terminal.
 
 See [`config.example.json`](./config.example.json) for every field.
 
@@ -187,3 +223,24 @@ The tests include an end-to-end proxy test (a fake upstream answers `initialize`
 and `tools/call` over SSE) and render tests that assert, among other things,
 that no rendered line ever exceeds the terminal width and that the first list
 row sits on the terminal line the click math assumes.
+
+## tunnl.gg tunnel (SSH, no install)
+
+Instead of `cloudflared`, the tunnel can use [tunnl.gg](https://tunnl.gg), which
+only needs the system `ssh` client. It runs the equivalent of:
+
+```bash
+ssh -t -R 80:localhost:<proxy-port> proxy.tunnl.gg
+```
+
+```jsonc
+"tunnel": { "provider": "tunnl" }
+// your existing stable URL (user defaults to "stable"; key must be registered)
+"tunnel": { "provider": "tunnl", "url": "https://<your-name>.tunnl.gg" }
+// pin a specific key if several are loaded:
+"tunnel": { "provider": "tunnl", "url": "...", "extraArgs": ["-i", "~/.ssh/id_ed25519", "-o", "IdentitiesOnly=yes"] }
+```
+
+The public `https://<name>.tunnl.gg` URL is scraped from ssh output. Free
+tunnels last at most 24h, and browsers see a one-time warning page (MCP clients
+are unaffected).
